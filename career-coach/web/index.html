@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#f7f6f2" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#14161a" media="(prefers-color-scheme: dark)">
+<title>AI 진로 선생님</title>
+<meta name="description" content="AI 진로 선생님과 대화하며 나에게 맞는 진로와 학년별 실행 계획을 세워 보세요.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/pretendard@1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+
+<header class="top">
+  <button class="brand" type="button" data-go="home" aria-label="처음 화면으로">
+    <span class="brand-mark" aria-hidden="true">◎</span> 진로나침반
+  </button>
+  <div class="top-right">
+    <span id="modeBadge" class="badge" hidden>데모 모드</span>
+    <button id="themeBtn" class="icon-btn" type="button" aria-label="화면 테마 바꾸기">◐</button>
+  </div>
+</header>
+
+<main id="main" tabindex="-1">
+
+  <!-- 1. 처음 화면 -->
+  <section id="home" class="screen" data-screen>
+    <div class="hero">
+      <p class="eyebrow">AI 진로 선생님</p>
+      <h1>나한테 맞는 진로,<br>15분 대화로 찾아봐요</h1>
+      <p class="lead">선생님과 이야기하듯 답하면 흥미와 강점을 정리하고, 어울리는 직업과 학과, 학년별로 해볼 일까지 리포트로 만들어 드려요.</p>
+      <button class="btn primary lg" type="button" data-go="profile">상담 시작하기</button>
+    </div>
+
+    <ol class="steps" aria-label="진행 순서">
+      <li><span class="step-n">1</span><div><b>나에 대해 적기</b><small>학년, 좋아하는 과목, 고민</small></div></li>
+      <li><span class="step-n">2</span><div><b>AI 선생님과 상담</b><small>5단계 대화, 버튼으로도 답할 수 있어요</small></div></li>
+      <li><span class="step-n">3</span><div><b>진로 리포트 받기</b><small>추천 진로, 학기별 계획, 부모님용 요약</small></div></li>
+    </ol>
+
+    <h2 class="sec-title">상담 종류</h2>
+    <div class="modes" id="modeList"></div>
+
+    <p class="fine">상담 내용은 이 기기에만 저장되고, 이름이나 학교 같은 개인정보는 묻지 않아요. AI의 추천은 참고 자료이며 최종 결정은 학생과 가족이 해요.</p>
+  </section>
+
+  <!-- 2. 프로필 -->
+  <section id="profile" class="screen" data-screen hidden>
+    <h1 class="page-title">나에 대해 알려 주세요</h1>
+    <p class="lead sm">편하게 적어도 괜찮아요. 모르는 건 비워 둬도 돼요.</p>
+
+    <form id="profileForm" novalidate>
+      <label class="field">
+        <span class="label">선생님이 부를 이름 <em>별명도 좋아요</em></span>
+        <input name="nickname" maxlength="10" autocomplete="off" placeholder="예: 하늘">
+      </label>
+
+      <fieldset class="field">
+        <legend class="label">학년</legend>
+        <div class="chips" data-single="grade">
+          <button type="button" class="chip">중1</button><button type="button" class="chip">중2</button>
+          <button type="button" class="chip">중3</button><button type="button" class="chip">고1</button>
+          <button type="button" class="chip">고2</button><button type="button" class="chip">고3</button>
+        </div>
+      </fieldset>
+
+      <fieldset class="field">
+        <legend class="label">좋아하는 과목 <em>여러 개 골라도 돼요</em></legend>
+        <div class="chips" data-multi="likes">
+          <button type="button" class="chip">국어</button><button type="button" class="chip">영어</button>
+          <button type="button" class="chip">수학</button><button type="button" class="chip">과학</button>
+          <button type="button" class="chip">사회</button><button type="button" class="chip">역사</button>
+          <button type="button" class="chip">정보·코딩</button><button type="button" class="chip">미술</button>
+          <button type="button" class="chip">음악</button><button type="button" class="chip">체육</button>
+          <button type="button" class="chip">기술·가정</button><button type="button" class="chip">잘 모르겠어요</button>
+        </div>
+      </fieldset>
+
+      <label class="field">
+        <span class="label">취미나 요즘 빠져 있는 것</span>
+        <input name="hobbies" maxlength="100" autocomplete="off" placeholder="예: 유튜브 영상 편집, 축구, 웹툰">
+      </label>
+
+      <fieldset class="field">
+        <legend class="label">성적은 스스로 어느 정도라고 생각해요? <em>선택</em></legend>
+        <div class="chips" data-single="school_level">
+          <button type="button" class="chip">상위권</button><button type="button" class="chip">중상위권</button>
+          <button type="button" class="chip">중위권</button><button type="button" class="chip">더 노력 중</button>
+        </div>
+      </fieldset>
+
+      <label class="field">
+        <span class="label">요즘 진로 고민</span>
+        <textarea name="worry" rows="3" maxlength="300" placeholder="예: 하고 싶은 게 없어요 / 이과 문과 중에 고민돼요"></textarea>
+      </label>
+
+      <p id="profileError" class="error" role="alert" hidden></p>
+      <div class="actions sticky">
+        <button class="btn ghost" type="button" data-go="home">이전</button>
+        <button class="btn primary" type="submit">선생님 만나기</button>
+      </div>
+    </form>
+  </section>
+
+  <!-- 3. 상담 -->
+  <section id="chat" class="screen chat-screen" data-screen hidden>
+    <div class="progress" aria-label="상담 단계">
+      <ol id="stageBar"></ol>
+      <p id="stageLabel" class="stage-label" aria-live="polite"></p>
+    </div>
+
+    <div id="log" class="log" role="log" aria-live="polite" aria-label="상담 대화"></div>
+
+    <div class="composer">
+      <div id="quick" class="quick" aria-label="빠른 답장"></div>
+      <div id="readyBox" class="ready" hidden>
+        <p>이야기가 충분히 모였어요.</p>
+        <button id="makeReportBtn" class="btn primary" type="button">진로 리포트 만들기</button>
+      </div>
+      <form id="sendForm" class="send">
+        <label class="sr" for="msg">선생님께 보낼 말</label>
+        <textarea id="msg" rows="1" maxlength="1000" placeholder="편하게 답해 주세요" enterkeyhint="send"></textarea>
+        <button id="sendBtn" class="btn primary send-btn" type="submit" aria-label="보내기">↑</button>
+      </form>
+      <button id="earlyReport" class="link-btn" type="button" hidden>지금까지 내용으로 리포트 만들기</button>
+    </div>
+  </section>
+
+  <!-- 4. 리포트 -->
+  <section id="report" class="screen" data-screen hidden>
+    <div id="reportLoading" class="loading" hidden>
+      <div class="spinner" aria-hidden="true"></div>
+      <p>선생님이 상담 내용을 정리하고 있어요.<br><small>30초쯤 걸릴 수 있어요.</small></p>
+    </div>
+    <div id="reportError" class="error-box" hidden>
+      <p>리포트를 만들지 못했어요.</p>
+      <button class="btn primary" type="button" id="retryReport">다시 시도</button>
+    </div>
+    <div id="reportBody" hidden></div>
+  </section>
+</main>
+
+<script src="app.js"></script>
+</body>
+</html>
