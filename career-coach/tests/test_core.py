@@ -60,3 +60,10 @@ def test_api_endpoints():
     assert c.post("/api/chat", json={"profile": PROFILE, "mode": "jeongsi"}).status_code == 400
     assert c.post("/api/report", json={"profile": PROFILE, "history": []}).json()["careers"]
     assert c.get("/").status_code == 200
+
+
+def test_pacing_hint():
+    from career_core.counselor import pacing_hint
+    h = lambda n: [{"role": "user", "content": "x"}] * n  # noqa: E731
+    assert "1단계" in pacing_hint(h(0)) and "4단계" in pacing_hint(h(5))
+    assert "<<ready>>" in pacing_hint(h(8)) and "<<ready>>" not in pacing_hint(h(6))

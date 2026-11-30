@@ -57,6 +57,11 @@ def _attempts():
             yield key, base, model
 
 
+def _no_reasoning(base: str) -> dict:
+    """상담 답장은 짧아서 숨은 추론을 끈다 (OpenRouter 에서만 지원되는 파라미터)."""
+    return {"reasoning": {"enabled": False}} if "openrouter.ai" in base else {}
+
+
 def _log_usage(kind: str, model: str, usage: dict | None):
     if usage:
         log.info("career-coach %s answered by %s (in=%s out=%s)", kind, model,
@@ -119,7 +124,7 @@ async def _compat_stream(system: str, messages: list[dict]):
             try:
                 async with http.stream("POST", f"{base}/chat/completions",
                                        headers={"Authorization": f"Bearer {key}", "X-Title": "Career Coach"},
-                                       json={**body, "model": model}) as r:
+                                       json={**body, "model": model, **_no_reasoning(base)}) as r:
                     r.raise_for_status()
                     async for line in r.aiter_lines():
                         if not line.startswith("data:"):

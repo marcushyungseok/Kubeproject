@@ -99,8 +99,23 @@ async def reply_stream(profile: dict, history: list[dict], mode: str = "explore"
     if not llm.available():
         yield offline_reply(profile, history)
         return
-    async for chunk in llm.stream_text(system_prompt(mode), build_messages(profile, history)):
+    system = system_prompt(mode) + "\n" + pacing_hint(history)
+    async for chunk in llm.stream_text(system, build_messages(profile, history)):
         yield chunk
+
+
+def pacing_hint(history: list[dict]) -> str:
+    """학생 답 수에 맞춰 지금 단계를 알려 준다. 모델이 너무 빨리/느리게 가는 것을 막는다."""
+    n = sum(1 for m in history if m.get("role") == "user")
+    stage = 1 if n == 0 else 2 if n <= 2 else 3 if n <= 4 else 4 if n <= 6 else 5
+    hint = (f"[진행 안내] 지금까지 학생 답 {n}개. 이번 답장은 {stage}단계 질문으로 한다"
+            " (학생이 이미 다음 단계 이야기를 하면 그 단계로 가도 되지만 한 단계씩만).")
+    if stage == 4:
+        hint += " 학생이 가설을 고르지 않아도 같은 질문을 되풀이하지 말고 다음으로 넘어간다."
+    if n >= 8:
+        hint += (" 이제 마무리할 때다. 리포트를 만들어 줄지 묻고"
+                 " <<choices: 리포트 만들기 | 조금 더 이야기하기>> <<ready>> 를 붙인다.")
+    return hint
 
 
 # ---------------------------------------------------------------- 오프라인 데모
