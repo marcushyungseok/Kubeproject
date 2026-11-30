@@ -8,6 +8,7 @@
 둘 다 없으면 available() 가 False 이고, 상위 모듈은 오프라인 데모 상담으로 동작한다.
 """
 import json
+import logging
 import os
 import re
 
@@ -22,6 +23,7 @@ FALLBACK_BETA = "server-side-fallback-2026-07-01"
 TIMEOUT = float(os.environ.get("CAREER_LLM_TIMEOUT", "120"))
 
 _client = None
+log = logging.getLogger("uvicorn.error")
 
 
 def _compat():
@@ -104,9 +106,11 @@ async def _compat_stream(system: str, messages: list[dict]):
                             sent = True
                             yield delta
                 if sent:
+                    log.info("career-coach chat answered by %s", model)
                     return
             except Exception as e:  # 다음 모델로
                 last = e
+                log.warning("career-coach chat model %s failed: %s", model, type(e).__name__)
                 if sent:
                     raise
     raise last or RuntimeError("빈 응답")
@@ -151,6 +155,7 @@ async def _compat_json(system: str, user: str, schema: dict) -> dict:
                 missing = [k for k in schema.get("required", []) if k not in data]
                 if missing:
                     raise ValueError(f"missing keys: {missing}")
+                log.info("career-coach report answered by %s", model)
                 return data
             except Exception as e:
                 last = e
