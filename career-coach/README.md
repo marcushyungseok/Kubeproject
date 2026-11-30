@@ -17,6 +17,8 @@ Anthropic 키가 없을 때 이 경로를 쓴다.
 Google Gemini 키도 같은 방식으로 쓸 수 있다(맥미니 실행 설정):
 `CAREER_LLM_API_KEY=<구글 키>`, `CAREER_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`,
 `CAREER_LLM_MODEL=gemini-3.8-flash,gemini-flash-latest`.
+기본 연결이 실패할 때 넘어갈 예비 연결은 `CAREER_LLM_FALLBACK_API_KEY`, `CAREER_LLM_FALLBACK_BASE_URL`,
+`CAREER_LLM_FALLBACK_MODEL` 로 둔다(예: 기본 OpenRouter Haiku, 예비 Gemini). 서버 로그에 답한 모델과 토큰 수가 남는다.
 
 환경 변수: `CAREER_MODEL`(기본 claude-opus-5-5), `CAREER_CHAT_EFFORT`(기본 low),
 `CAREER_REPORT_EFFORT`(기본 medium), `CAREER_OFFLINE=1`(강제 데모 모드), `PORT`.

@@ -4,6 +4,8 @@
 2) OpenAI 호환 API(OpenRouter 등) — PPoy 와 같은 키를 쓰기 위한 방식.
    CAREER_LLM_API_KEY / CAREER_LLM_BASE_URL / CAREER_LLM_MODEL,
    없으면 PPoy 변수 PPOY_LLM_API_KEY / PPOY_LLM_BASE_URL / PPOY_LLM_MODELS 를 읽는다.
+   기본 연결이 실패하면 CAREER_LLM_FALLBACK_API_KEY / _BASE_URL / _MODEL 로 넘어간다
+   (예: 기본 OpenRouter Haiku, 예비 Gemini 직접 호출).
 
 둘 다 없으면 available() 가 False 이고, 상위 모듈은 오프라인 데모 상담으로 동작한다.
 """
@@ -26,13 +28,41 @@ _client = None
 log = logging.getLogger("uvicorn.error")
 
 
-def _compat():
-    key = os.environ.get("CAREER_LLM_API_KEY") or os.environ.get("PPOY_LLM_API_KEY", "")
-    base = (os.environ.get("CAREER_LLM_BASE_URL") or os.environ.get("PPOY_LLM_BASE_URL")
+def _endpoint(prefix: str, ppoy: bool = False):
+    env = os.environ.get
+    key = env(f"{prefix}_API_KEY") or (env("PPOY_LLM_API_KEY", "") if ppoy else "")
+    if not key:
+        return None
+    base = (env(f"{prefix}_BASE_URL") or (env("PPOY_LLM_BASE_URL") if ppoy else None)
             or "https://openrouter.ai/api/v1").rstrip("/")
-    models = os.environ.get("CAREER_LLM_MODEL") or os.environ.get("PPOY_LLM_MODELS", "")
-    models = [m.strip() for m in models.split(",") if m.strip()] or ["anthropic/claude-sonnet-4.6"]
+    models = env(f"{prefix}_MODEL") or (env("PPOY_LLM_MODELS", "") if ppoy else "")
+    models = [m.strip() for m in models.split(",") if m.strip()] or ["anthropic/claude-haiku-4.5"]
     return key, base, models
+
+
+def _endpoints():
+    """(키, 주소, 모델들) 목록. 앞의 것이 실패하면 다음 것으로 넘어간다.
+    기본: CAREER_LLM_* (예: OpenRouter Haiku), 예비: CAREER_LLM_FALLBACK_* (예: Gemini 직접)."""
+    return [e for e in (_endpoint("CAREER_LLM", ppoy=True), _endpoint("CAREER_LLM_FALLBACK")) if e]
+
+
+def _compat():  # 하위 호환
+    eps = _endpoints()
+    return eps[0] if eps else ("", "", [])
+
+
+def _attempts():
+    for key, base, models in _endpoints():
+        for model in models:
+            yield key, base, model
+
+
+def _log_usage(kind: str, model: str, usage: dict | None):
+    if usage:
+        log.info("career-coach %s answered by %s (in=%s out=%s)", kind, model,
+                 usage.get("prompt_tokens"), usage.get("completion_tokens"))
+    else:
+        log.info("career-coach %s answered by %s", kind, model)
 
 
 def provider() -> str:
@@ -80,13 +110,12 @@ async def stream_text(system: str, messages: list[dict]):
 
 
 async def _compat_stream(system: str, messages: list[dict]):
-    key, base, models = _compat()
     body = {"messages": [{"role": "system", "content": system}, *messages],
-            "temperature": 0.6, "stream": True}
+            "temperature": 0.6, "stream": True, "stream_options": {"include_usage": True}}
     last = None
     async with httpx.AsyncClient(timeout=TIMEOUT) as http:
-        for model in models:
-            sent = False
+        for key, base, model in _attempts():
+            sent, usage = False, None
             try:
                 async with http.stream("POST", f"{base}/chat/completions",
                                        headers={"Authorization": f"Bearer {key}", "X-Title": "Career Coach"},
@@ -99,16 +128,19 @@ async def _compat_stream(system: str, messages: list[dict]):
                         if data == "[DONE]":
                             break
                         try:
-                            delta = json.loads(data)["choices"][0].get("delta", {}).get("content")
-                        except (ValueError, KeyError, IndexError):
+                            obj = json.loads(data)
+                        except ValueError:
                             continue
+                        usage = obj.get("usage") or usage
+                        choices = obj.get("choices") or [{}]
+                        delta = (choices[0].get("delta") or {}).get("content")
                         if delta:
                             sent = True
                             yield delta
                 if sent:
-                    log.info("career-coach chat answered by %s", model)
+                    _log_usage("chat", model, usage)
                     return
-            except Exception as e:  # 다음 모델로
+            except Exception as e:  # 다음 모델/연결로
                 last = e
                 log.warning("career-coach chat model %s failed: %s", model, type(e).__name__)
                 if sent:
@@ -138,12 +170,11 @@ async def json_call(system: str, user: str, schema: dict) -> dict:
 
 
 async def _compat_json(system: str, user: str, schema: dict) -> dict:
-    key, base, models = _compat()
     sys = (system + "\n\n반드시 아래 JSON 스키마에 맞는 JSON 객체 하나만 출력한다. 다른 글은 쓰지 않는다.\n"
            + json.dumps(schema, ensure_ascii=False))
     last = None
     async with httpx.AsyncClient(timeout=TIMEOUT) as http:
-        for model in models:
+        for key, base, model in _attempts():
             try:
                 r = await http.post(f"{base}/chat/completions",
                                     headers={"Authorization": f"Bearer {key}", "X-Title": "Career Coach"},
@@ -155,10 +186,11 @@ async def _compat_json(system: str, user: str, schema: dict) -> dict:
                 missing = [k for k in schema.get("required", []) if k not in data]
                 if missing:
                     raise ValueError(f"missing keys: {missing}")
-                log.info("career-coach report answered by %s", model)
+                _log_usage("report", model, r.json().get("usage"))
                 return data
             except Exception as e:
                 last = e
+                log.warning("career-coach report model %s failed: %s", model, type(e).__name__)
     raise last or RuntimeError("no model")
 
 
