@@ -14,6 +14,9 @@ export ANTHROPIC_API_KEY=...   # 없으면 '데모 모드'(대본 상담 + 예�
 PPoy 와 같은 OpenRouter(OpenAI 호환) 키로도 돌릴 수 있다. `.env` 에
 `PPOY_LLM_API_KEY`(또는 `CAREER_LLM_API_KEY`), `PPOY_LLM_BASE_URL`, `PPOY_LLM_MODELS`(또는 `CAREER_LLM_MODEL`) 를 두면
 Anthropic 키가 없을 때 이 경로를 쓴다.
+Google Gemini 키도 같은 방식으로 쓸 수 있다(맥미니 실행 설정):
+`CAREER_LLM_API_KEY=<구글 키>`, `CAREER_LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai`,
+`CAREER_LLM_MODEL=gemini-3.8-flash,gemini-flash-latest`.
 
 환경 변수: `CAREER_MODEL`(기본 claude-opus-5-5), `CAREER_CHAT_EFFORT`(기본 low),
 `CAREER_REPORT_EFFORT`(기본 medium), `CAREER_OFFLINE=1`(강제 데모 모드), `PORT`.
