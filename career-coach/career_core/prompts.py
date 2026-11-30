@@ -78,7 +78,7 @@ _strs = {"type": "array", "items": _str}
 REPORT_SCHEMA = {
     "type": "object",
     "properties": {
-        "headline": {"type": "string", "description": "학생을 한 줄로 표현한 문장"},
+        "headline": {"type": "string", "description": "학생을 표현한 짧은 제목, 40자 이내, 문장형 말고 명사형"},
         "summary": {"type": "string", "description": "상담 내용 요약 3~4문장"},
         "holland": {
             "type": "object",
