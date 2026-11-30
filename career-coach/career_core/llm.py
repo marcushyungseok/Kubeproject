@@ -1,26 +1,50 @@
-"""Claude API 호출만 담당하는 얇은 계층.
+"""LLM 호출만 담당하는 얇은 계층. 두 가지 연결 방식을 지원한다.
 
-ANTHROPIC_API_KEY(또는 `ant auth login` 자격 증명)가 없으면 available() 가 False 이고,
-상위 모듈은 오프라인 데모 상담으로 대신 동작한다.
+1) Anthropic Claude API — ANTHROPIC_API_KEY(또는 ANTHROPIC_AUTH_TOKEN)가 있으면 사용.
+2) OpenAI 호환 API(OpenRouter 등) — PPoy 와 같은 키를 쓰기 위한 방식.
+   CAREER_LLM_API_KEY / CAREER_LLM_BASE_URL / CAREER_LLM_MODEL,
+   없으면 PPoy 변수 PPOY_LLM_API_KEY / PPOY_LLM_BASE_URL / PPOY_LLM_MODELS 를 읽는다.
+
+둘 다 없으면 available() 가 False 이고, 상위 모듈은 오프라인 데모 상담으로 동작한다.
 """
 import json
 import os
+import re
 
 import anthropic
+import httpx
 
 MODEL = os.environ.get("CAREER_MODEL", "claude-opus-5-5")
 CHAT_EFFORT = os.environ.get("CAREER_CHAT_EFFORT", "low")
 REPORT_EFFORT = os.environ.get("CAREER_REPORT_EFFORT", "medium")
 # 안전 분류기가 요청을 거절하면 서버가 다른 모델로 이어서 답하게 한다.
 FALLBACK_BETA = "server-side-fallback-2026-07-01"
+TIMEOUT = float(os.environ.get("CAREER_LLM_TIMEOUT", "120"))
 
 _client = None
 
 
-def available() -> bool:
+def _compat():
+    key = os.environ.get("CAREER_LLM_API_KEY") or os.environ.get("PPOY_LLM_API_KEY", "")
+    base = (os.environ.get("CAREER_LLM_BASE_URL") or os.environ.get("PPOY_LLM_BASE_URL")
+            or "https://openrouter.ai/api/v1").rstrip("/")
+    models = os.environ.get("CAREER_LLM_MODEL") or os.environ.get("PPOY_LLM_MODELS", "")
+    models = [m.strip() for m in models.split(",") if m.strip()] or ["anthropic/claude-sonnet-4.6"]
+    return key, base, models
+
+
+def provider() -> str:
     if os.environ.get("CAREER_OFFLINE") == "1":
-        return False
-    return bool(os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"))
+        return "offline"
+    if os.environ.get("ANTHROPIC_API_KEY") or os.environ.get("ANTHROPIC_AUTH_TOKEN"):
+        return "anthropic"
+    if _compat()[0]:
+        return "compat"
+    return "offline"
+
+
+def available() -> bool:
+    return provider() != "offline"
 
 
 def client() -> anthropic.AsyncAnthropic:
@@ -30,8 +54,13 @@ def client() -> anthropic.AsyncAnthropic:
     return _client
 
 
+# ------------------------------------------------------------------ 상담 스트리밍
 async def stream_text(system: str, messages: list[dict]):
     """상담 답장을 조각(str) 단위로 흘려보낸다."""
+    if provider() == "compat":
+        async for t in _compat_stream(system, messages):
+            yield t
+        return
     async with client().beta.messages.stream(
         model=MODEL,
         max_tokens=4000,
@@ -48,8 +77,46 @@ async def stream_text(system: str, messages: list[dict]):
         yield "\n\n이 이야기는 제가 도와드리기 어려워요. 다른 고민으로 이어가 볼까요?"
 
 
+async def _compat_stream(system: str, messages: list[dict]):
+    key, base, models = _compat()
+    body = {"messages": [{"role": "system", "content": system}, *messages],
+            "temperature": 0.6, "stream": True}
+    last = None
+    async with httpx.AsyncClient(timeout=TIMEOUT) as http:
+        for model in models:
+            sent = False
+            try:
+                async with http.stream("POST", f"{base}/chat/completions",
+                                       headers={"Authorization": f"Bearer {key}", "X-Title": "Career Coach"},
+                                       json={**body, "model": model}) as r:
+                    r.raise_for_status()
+                    async for line in r.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        data = line[5:].strip()
+                        if data == "[DONE]":
+                            break
+                        try:
+                            delta = json.loads(data)["choices"][0].get("delta", {}).get("content")
+                        except (ValueError, KeyError, IndexError):
+                            continue
+                        if delta:
+                            sent = True
+                            yield delta
+                if sent:
+                    return
+            except Exception as e:  # 다음 모델로
+                last = e
+                if sent:
+                    raise
+    raise last or RuntimeError("빈 응답")
+
+
+# ------------------------------------------------------------------ 리포트(JSON)
 async def json_call(system: str, user: str, schema: dict) -> dict:
     """스키마에 맞는 JSON 을 받는다 (리포트 생성용)."""
+    if provider() == "compat":
+        return await _compat_json(system, user, schema)
     async with client().beta.messages.stream(
         model=MODEL,
         max_tokens=16000,
@@ -64,3 +131,35 @@ async def json_call(system: str, user: str, schema: dict) -> dict:
         raise RuntimeError("리포트 생성이 거절되었습니다.")
     text = next(b.text for b in final.content if b.type == "text")
     return json.loads(text)
+
+
+async def _compat_json(system: str, user: str, schema: dict) -> dict:
+    key, base, models = _compat()
+    sys = (system + "\n\n반드시 아래 JSON 스키마에 맞는 JSON 객체 하나만 출력한다. 다른 글은 쓰지 않는다.\n"
+           + json.dumps(schema, ensure_ascii=False))
+    last = None
+    async with httpx.AsyncClient(timeout=TIMEOUT) as http:
+        for model in models:
+            try:
+                r = await http.post(f"{base}/chat/completions",
+                                    headers={"Authorization": f"Bearer {key}", "X-Title": "Career Coach"},
+                                    json={"model": model, "temperature": 0.3,
+                                          "messages": [{"role": "system", "content": sys},
+                                                       {"role": "user", "content": user}]})
+                r.raise_for_status()
+                data = extract_json(r.json()["choices"][0]["message"]["content"] or "")
+                missing = [k for k in schema.get("required", []) if k not in data]
+                if missing:
+                    raise ValueError(f"missing keys: {missing}")
+                return data
+            except Exception as e:
+                last = e
+    raise last or RuntimeError("no model")
+
+
+def extract_json(text: str) -> dict:
+    m = re.search(r"```(?:json)?\s*(.*?)```", text, re.S)
+    if m:
+        text = m.group(1)
+    start, end = text.find("{"), text.rfind("}")
+    return json.loads(text[start:end + 1])
