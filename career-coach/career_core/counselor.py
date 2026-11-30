@@ -8,6 +8,7 @@ profile 예:
 history: [{"role": "user"|"assistant", "content": str}, ...]  (assistant 내용은 표시 포함 원문)
 """
 import re
+from datetime import date
 
 from . import llm
 from .prompts import MODES, system_prompt
@@ -17,7 +18,21 @@ MAX_TURNS = 40
 MAX_CHARS = 1500
 
 
-def profile_text(profile: dict) -> str:
+def school_period(d: date) -> str:
+    m = d.month
+    if m in (1, 2):
+        return "겨울방학 (곧 새 학년 시작)"
+    if 3 <= m <= 6:
+        return "1학기"
+    if m in (7, 8):
+        return "여름방학 (곧 2학기)"
+    if m in (9, 10, 11):
+        return "2학기"
+    return "2학기 말 (곧 겨울방학)"
+
+
+def profile_text(profile: dict, today: date | None = None) -> str:
+    today = today or date.today()
     def val(key, default="(입력 안 함)"):
         v = profile.get(key)
         if isinstance(v, list):
@@ -26,6 +41,7 @@ def profile_text(profile: dict) -> str:
 
     return (
         "[학생 프로필]\n"
+        f"- 오늘 날짜: {today.isoformat()} / 지금 시기: {school_period(today)}\n"
         f"- 부르는 이름: {val('nickname', '학생')}\n"
         f"- 학년: {val('grade')}\n"
         f"- 좋아하는 과목: {val('likes')}\n"

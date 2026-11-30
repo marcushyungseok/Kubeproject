@@ -176,7 +176,8 @@
     const p = parse(raw);
     t.textContent = p.text;
     state.history.push({ role: "assistant", content: raw });
-    if (p.stage) state.stage = p.stage;
+    if (p.stage) state.stage = Math.min(p.stage, (state.stage || 1) + 1);
+    if (p.choices.includes("리포트 만들기")) state.ready = true;
     if (p.ready) state.ready = true;
     persist();
     busy = false;
